@@ -282,6 +282,38 @@
     }
   }
 
+  /* ---------- documentos (conduta, regulamento, protecção de dados…) ---------- */
+  function docs() { return need("pub:docs", function () { return sb.from("documentos").select("*").eq("publicado", true).order("ordem").then(ok); }); }
+  function textoDoc(t) {
+    var html = "", lista = null, fecha = function () { if (lista) { html += "</" + lista + ">"; lista = null; } };
+    String(t || "").split(/\n/).forEach(function (l) {
+      var x = l.trim();
+      if (!x) { fecha(); return; }
+      var m;
+      if ((m = /^##\s+(.*)$/.exec(x))) { fecha(); html += "<h2>" + esc(m[1]) + "</h2>"; }
+      else if ((m = /^[-•]\s+(.*)$/.exec(x))) { if (lista !== "ul") { fecha(); html += "<ul>"; lista = "ul"; } html += "<li>" + esc(m[1]) + "</li>"; }
+      else if ((m = /^\d+\.\s+(.*)$/.exec(x))) { if (lista !== "ol") { fecha(); html += "<ol>"; lista = "ol"; } html += "<li>" + esc(m[1]) + "</li>"; }
+      else { fecha(); html += "<p>" + esc(x) + "</p>"; }
+    });
+    fecha(); return html;
+  }
+  function pgDocumentos() {
+    var L = docs();
+    main.innerHTML = '<div class="wrap page-head"><div class="kicker">Membros</div><h1>Documentos da associação</h1><p class="muted" style="max-width:680px">As regras que orientam a vida da AACPD e a forma como tratamos os seus dados pessoais. Todos os membros devem lê-los e aceitá-los ao aderir.</p></div>' +
+      '<div class="wrap" style="padding-bottom:60px">' + (L === undefined ? carregando() : falhou(L) || (L.length ? '<div class="docs">' + L.map(function (d) {
+        return '<a class="card doc" href="#/documentos/' + esc(d.slug) + '"><span class="doc__v">Versão ' + esc(d.versao) + " · " + esc(curta(d.actualizado_em)) + (d.obrigatorio ? " · aceitação obrigatória" : "") + "</span><h3>" + esc(d.titulo) + '</h3><p class="small" style="margin:0">' + esc(d.resumo) + '</p><span class="linkbtn">Ler documento</span></a>';
+      }).join("") + "</div>" : '<div class="empty">Os documentos serão publicados em breve.</div>')) + "</div>";
+  }
+  function pgDocumento(sl) {
+    var L = docs();
+    if (L === undefined) { main.innerHTML = '<div class="wrap page-head">' + carregando() + "</div>"; return; }
+    var d = Array.isArray(L) ? L.filter(function (x) { return x.slug === sl; })[0] : null;
+    if (!d) return pgNada();
+    main.innerHTML = '<article class="wrap--n page-head docpage" style="padding-bottom:60px"><p class="small"><a class="linkbtn" href="#/documentos">← Documentos</a></p><div class="kicker">Documento da AACPD</div><h1>' + esc(d.titulo) + '</h1><p class="small muted">Versão ' + esc(d.versao) + " · actualizado a " + esc(data(d.actualizado_em)) + "</p>" +
+      (d.resumo ? '<p class="lead" style="font-size:1.1rem">' + esc(d.resumo) + "</p>" : "") + '<div class="doc__corpo">' + textoDoc(d.corpo) + "</div>" +
+      '<div class="btns" style="margin-top:28px"><button class="btn btn--line btn--sm" type="button" onclick="window.print()">Imprimir ou guardar em PDF</button><a class="btn btn--line btn--sm" href="#/documentos">Outros documentos</a></div></article>';
+  }
+
   function pgVerificar(num) {
     main.innerHTML = '<div class="wrap--n page-head" style="padding-bottom:60px"><div class="kicker">Parceiros</div><h1>Verificar cartão de membro</h1><p class="muted">Introduza o número do cartão (por exemplo AACPD-0001) ou leia o código QR.</p>' +
       '<form class="filters" id="fVer"><input name="n" type="search" required placeholder="AACPD-0001" value="' + esc(num || "") + '" aria-label="Número do cartão" style="text-transform:uppercase"><button class="btn btn--sm" type="submit">Verificar</button></form><div id="vRes"></div></div>';
@@ -331,13 +363,19 @@
   }
   function pgAdesao(q) {
     if (S.membro) { location.hash = "#/conta"; return; }
+    var DOCS = docs(), OBR = Array.isArray(DOCS) ? DOCS.filter(function (x) { return x.obrigatorio; }) : [];
+    var aceitar = '<fieldset class="fs"><legend>Documentos da associação</legend><p class="small" style="margin:0 0 6px">Leia os documentos antes de enviar (abrem numa nova página).</p>' +
+      (OBR.length ? OBR.map(function (x) { return '<label class="check"><input type="checkbox" name="aceito" value="' + esc(x.slug) + '" data-versao="' + esc(x.versao) + '" required> Li e aceito o <a class="linkbtn" href="#/documentos/' + esc(x.slug) + '" target="_blank" rel="noopener">' + esc(x.titulo) + "</a></label>"; }).join("") : "") +
+      '<label class="check"><input type="checkbox" required> Declaro que os dados são verdadeiros e autorizo a AACPD a tratar os meus dados pessoais nos termos da Política de Privacidade.</label></fieldset>';
     var conta = S.user ? '<p class="note">Sessão iniciada como <b>' + esc(S.user.email) + "</b>.</p>"
       : '<fieldset class="fs"><legend>Conta</legend><div class="two"><label>Email<input name="email" type="email" required autocomplete="email"></label><label>Telefone / WhatsApp<input name="telefone" type="tel" required autocomplete="tel" placeholder="+244 9xx xxx xxx"></label></div><label>Palavra-passe<input name="pw" type="password" minlength="6" required autocomplete="new-password"><span class="hint">Mínimo 6 caracteres. Já tem conta? <button class="linkbtn" type="button" data-act="entrar">Entrar</button></span></label></fieldset>';
     main.innerHTML = '<div class="wrap--n page-head" style="padding-bottom:60px"><div class="kicker">Adesão</div><h1>Pedido de adesão</h1><p class="muted">Preencha o formulário. A direcção analisa o pedido e, depois da aprovação e do pagamento da quota, recebe o número e o cartão de membro digital.</p>' +
-      '<form class="form" id="fAdesao">' + conta + camposAdesao(null, q) + '<label class="check"><input type="checkbox" required> Declaro que os dados são verdadeiros e aceito os estatutos e o regulamento da AACPD.</label><div><button class="btn" type="submit">Enviar pedido de adesão</button></div><div id="aMsg" aria-live="polite"></div></form></div>';
+      '<form class="form" id="fAdesao">' + conta + camposAdesao(null, q) + aceitar + '<div><button class="btn" type="submit">Enviar pedido de adesão</button></div><div id="aMsg" aria-live="polite"></div></form></div>';
     document.getElementById("fAdesao").addEventListener("submit", async function (e) {
       e.preventDefault(); var f = this, d = new FormData(f), out = document.getElementById("aMsg"), b = f.querySelector("[type=submit]");
       var ad = lerAdesao(d); if (!ad.plano) { out.innerHTML = '<div class="msg msg--mau">Escolha um plano de quota.</div>'; return; }
+      var cons = {}; f.querySelectorAll("input[name=aceito]:checked").forEach(function (c) { cons[c.value] = c.getAttribute("data-versao"); });
+      ad.consentimento_docs = cons; if (S.user) ad.consentimento_em = new Date().toISOString();
       b.disabled = true;
       try {
         if (S.user) {
@@ -371,6 +409,9 @@
       var pend = Array.isArray(Q) ? Q.filter(function (x) { return x.estado === "pendente"; })[0] : null;
       corpo = (pend ? blocoPagar(pend) : (m.estado === "rejeitado" || m.estado === "suspenso" ? "" : '<div class="box"><h3>Pagar quota</h3><p class="small">' + esc((plano(m.plano) || {}).nome || m.plano) + " · " + esc(kz((plano(m.plano) || {}).valor)) + '</p><button class="btn" type="button" data-act="pedir-quota">Gerar pagamento da quota</button></div>')) +
         '<h2 style="margin-top:26px;font-size:1.3rem">Histórico</h2>' + (Q === undefined ? carregando() : falhou(Q) || (Q.length ? '<div class="tablewrap"><table class="tbl"><thead><tr><th>Data</th><th>Referência</th><th>Descrição</th><th>Valor</th><th>Estado</th></tr></thead><tbody>' + Q.map(function (x) { return "<tr><td>" + esc(curta(x.criado_em)) + '</td><td class="num">' + esc(x.referencia) + "</td><td>" + esc(x.descricao) + '</td><td class="num">' + esc(kz(x.valor)) + "</td><td>" + (x.estado === "pago" ? '<span class="badge badge--ok">Pago ' + esc(curta(x.pago_em)) + "</span>" : x.estado === "pendente" ? '<span class="badge badge--warn">' + (x.comprovativo ? "Comprovativo enviado" : "Por pagar") + "</span>" : '<span class="badge">Anulado</span>') + "</td></tr>"; }).join("") + "</tbody></table></div>" : '<div class="empty">Ainda sem quotas.</div>'));
+    } else if (tab === "documentos") {
+      var DL = docs(), cs = m.consentimento_docs || {};
+      corpo = DL === undefined ? carregando() : falhou(DL) || '<div class="docs">' + DL.map(function (x) { var ac = cs[x.slug]; return '<a class="card doc" href="#/documentos/' + esc(x.slug) + '"><span class="doc__v">' + (ac ? "Aceite (versão " + esc(ac) + ")" + (ac !== x.versao ? " · há uma versão nova " + esc(x.versao) : "") : x.obrigatorio ? "Por aceitar" : "Para consulta") + "</span><h3>" + esc(x.titulo) + '</h3><p class="small" style="margin:0">' + esc(x.resumo) + "</p></a>"; }).join("") + "</div>" + (m.consentimento_em ? '<p class="small muted" style="margin-top:14px">Consentimento registado a ' + esc(data(m.consentimento_em)) + ".</p>" : "");
     } else if (tab === "beneficios") {
       var B = emDia(m) ? need("conta:benef", function () { return sb.rpc("meus_beneficios").then(ok); }) : [];
       corpo = !emDia(m) ? '<div class="empty">Os códigos dos benefícios ficam disponíveis com a adesão activa e a quota em dia. <a class="linkbtn" href="#/conta?tab=quotas">Pagar quota</a></div>'
@@ -383,7 +424,7 @@
         '<div class="box"><h3>Resumo</h3><p class="small" style="margin:0 0 4px">Plano: <b>' + esc((plano(m.plano) || {}).nome || m.plano) + '</b></p><p class="small" style="margin:0 0 4px">Tipo: <b>' + esc(m.tipo) + '</b></p><p class="small" style="margin:0 0 4px">Membro desde: <b>' + esc(m.aprovado_em ? curta(m.aprovado_em) : "—") + '</b></p><p class="small">Quota válida até: <b>' + esc(m.quota_ate ? curta(m.quota_ate) : "—") + '</b></p><div class="btns"><a class="btn btn--sm" href="#/conta?tab=quotas">Quotas</a><a class="btn btn--line btn--sm" href="#/conta?tab=beneficios">Benefícios</a></div></div></div>';
     }
     main.innerHTML = '<div class="wrap page-head"><div class="kicker">Área do membro</div><h1>' + esc(m.nome) + "</h1>" + estadoBox +
-      '<div class="tabs">' + [["inicio", "Cartão"], ["quotas", "Quotas"], ["beneficios", "Benefícios"], ["perfil", "Perfil"]].map(function (t) { return '<a href="#/conta?tab=' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</a>"; }).join("") + '</div><div style="padding-bottom:60px">' + corpo + "</div></div>";
+      '<div class="tabs">' + [["inicio", "Cartão"], ["quotas", "Quotas"], ["beneficios", "Benefícios"], ["documentos", "Documentos"], ["perfil", "Perfil"]].map(function (t) { return '<a href="#/conta?tab=' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + "</a>"; }).join("") + '</div><div style="padding-bottom:60px">' + corpo + "</div></div>";
     desenharQRs(main);
     var fp = document.getElementById("fPerfil");
     if (fp) fp.addEventListener("submit", function (e) { e.preventDefault(); var d = new FormData(fp), o = lerAdesao(d); o.telefone = String(d.get("ptel") || "").trim();
@@ -409,11 +450,11 @@
   }
 
   /* ---------- administração ---------- */
-  var ATABS = [["", "Painel"], ["membros", "Membros"], ["quotas", "Quotas"], ["noticias", "Notícias"], ["beneficios", "Benefícios"], ["direccao", "Direcção"], ["mensagens", "Mensagens"], ["denuncias", "Denúncias"], ["definicoes", "Definições"]];
+  var ATABS = [["", "Painel"], ["membros", "Membros"], ["quotas", "Quotas"], ["noticias", "Notícias"], ["beneficios", "Benefícios"], ["direccao", "Direcção"], ["documentos", "Documentos"], ["mensagens", "Mensagens"], ["denuncias", "Denúncias"], ["definicoes", "Definições"]];
   function pgAdmin(sub, q) {
     if (!S.user) { main.innerHTML = '<div class="wrap--n page-head"><h1>Administração</h1><button class="btn" type="button" data-act="entrar">Entrar</button></div>'; return; }
     if (!isAdmin()) { main.innerHTML = '<div class="wrap--n page-head"><h1>Sem acesso</h1><p class="muted">Esta área é só para a administração da AACPD.</p></div>'; return; }
-    var corpo = "", fn = { "": admPainel, membros: admMembros, quotas: admQuotas, noticias: admNoticias, beneficios: admBeneficios, direccao: admDireccao, mensagens: admMensagens, denuncias: admDenuncias, definicoes: admDefinicoes }[sub];
+    var corpo = "", fn = { "": admPainel, membros: admMembros, quotas: admQuotas, noticias: admNoticias, beneficios: admBeneficios, direccao: admDireccao, mensagens: admMensagens, documentos: admDocumentos, denuncias: admDenuncias, definicoes: admDefinicoes }[sub];
     if (!fn) return pgNada();
     corpo = fn(q);
     main.innerHTML = '<div class="adminhead"><div class="wrap"><div class="adminhead__t">Administração AACPD</div><div class="tabs">' + ATABS.map(function (t) { return '<a href="#/admin' + (t[0] ? "/" + t[0] : "") + '" class="' + (sub === t[0] ? "on" : "") + '">' + t[1] + "</a>"; }).join("") + '</div></div></div><div class="wrap" style="padding:24px 0 60px">' + corpo + "</div>";
@@ -480,6 +521,27 @@
     var D = need("pub:direccao", function () { return sb.from("direccao").select("*").order("ordem").then(ok); });
     if (D === undefined) return carregando(); if (D.erro) return falhou(D);
     return '<div class="sec__head"><h2 style="font-size:1.4rem">Direcção e órgãos sociais</h2><button class="btn btn--sm" type="button" data-act="d-editar">+ Adicionar pessoa</button></div><div class="tablewrap"><table class="tbl"><thead><tr><th></th><th>Nome</th><th>Cargo</th><th>Ordem</th><th></th></tr></thead><tbody>' + D.map(function (d) { return '<tr><td><img class="thumb" src="' + esc(pubUrl(d.foto) || "img/logo-aacpd.jpg") + '" alt=""></td><td><b>' + esc(d.nome) + "</b></td><td>" + esc(d.cargo) + "</td><td>" + d.ordem + '</td><td><button class="btn btn--line btn--sm" type="button" data-act="d-editar" data-id="' + d.id + '">Editar</button></td></tr>'; }).join("") + "</tbody></table></div>";
+  }
+  function admDocumentos() {
+    var L = need("adm:docs", function () { return sb.from("documentos").select("*").order("ordem").then(ok); });
+    if (L === undefined) return carregando(); if (L.erro) return falhou(L);
+    return '<div class="sec__head"><div><h2 style="font-size:1.4rem">Documentos da associação</h2><p class="small" style="margin:4px 0 0">Código de conduta, regulamento, protecção de dados e outros. Os marcados como obrigatórios têm de ser aceites na candidatura. Ao alterar um documento de forma importante, suba a versão.</p></div><button class="btn btn--sm" type="button" data-act="doc-editar">+ Novo documento</button></div>' +
+      '<div class="tablewrap"><table class="tbl"><thead><tr><th>Documento</th><th>Versão</th><th>Actualizado</th><th>Estado</th><th></th></tr></thead><tbody>' + L.map(function (x) {
+        return "<tr><td><b>" + esc(x.titulo) + '</b><div class="small">#/documentos/' + esc(x.slug) + "</div></td><td>" + esc(x.versao) + "</td><td>" + esc(curta(x.actualizado_em)) + "</td><td>" + (x.publicado ? '<span class="badge badge--ok">Publicado</span>' : '<span class="badge">Rascunho</span>') + (x.obrigatorio ? ' <span class="badge badge--warn">Obrigatório</span>' : "") + '</td><td><div class="acts"><button class="btn btn--line btn--sm" type="button" data-act="doc-editar" data-id="' + x.id + '">Editar</button><a class="btn btn--line btn--sm" href="#/documentos/' + esc(x.slug) + '" target="_blank">Ver</a></div></td></tr>';
+      }).join("") + "</tbody></table></div>";
+  }
+  function editarDocumento(id) {
+    var x = id ? (C["adm:docs"] || []).filter(function (y) { return y.id === id; })[0] : { versao: "1.0", obrigatorio: false, publicado: false, ordem: 10, corpo: "## 1. Objectivo\nTexto…" };
+    abrir('<h2 id="mTitle">' + (id ? "Editar documento" : "Novo documento") + '</h2><form class="form" id="fDoc"><label>Título<input name="titulo" required maxlength="200" value="' + esc(x.titulo || "") + '"></label>' +
+      '<label>Resumo<textarea name="resumo" maxlength="500" style="min-height:60px">' + esc(x.resumo || "") + "</textarea></label>" +
+      '<label>Texto <span class="hint">Use «## » no início da linha para títulos, «- » para listas e «1. » para listas numeradas.</span><textarea name="corpo" style="min-height:340px;font-family:ui-monospace,Menlo,monospace;font-size:.86rem">' + esc(x.corpo || "") + "</textarea></label>" +
+      '<div class="three"><label>Versão<input name="versao" maxlength="12" value="' + esc(x.versao || "1.0") + '"></label><label>Ordem<input name="ordem" type="number" value="' + (x.ordem || 0) + '"></label><label>Endereço<input name="slug" maxlength="80" value="' + esc(x.slug || "") + '" placeholder="automático"></label></div>' +
+      '<label class="check"><input type="checkbox" name="obrigatorio"' + (x.obrigatorio ? " checked" : "") + '> Aceitação obrigatória na candidatura</label><label class="check"><input type="checkbox" name="publicado"' + (x.publicado ? " checked" : "") + '> Publicado no site</label>' +
+      '<div class="btns"><button class="btn" type="submit">Guardar</button>' + (id ? '<button class="btn btn--line" type="button" data-act="doc-apagar" data-id="' + id + '">Apagar</button>' : "") + "</div></form>");
+    document.getElementById("fDoc").addEventListener("submit", function (e) { e.preventDefault(); var d = new FormData(this);
+      var o = { titulo: String(d.get("titulo")).trim(), resumo: String(d.get("resumo") || "").trim(), corpo: String(d.get("corpo") || ""), versao: String(d.get("versao") || "1.0").trim(), ordem: Number(d.get("ordem")) || 0, obrigatorio: !!d.get("obrigatorio"), publicado: !!d.get("publicado"), actualizado_em: new Date().toISOString() };
+      o.slug = String(d.get("slug") || "").trim() || slug(o.titulo);
+      fechar(); acao(async function () { if (id) ok(await sb.from("documentos").update(o).eq("id", id)); else ok(await sb.from("documentos").insert(o)); }, "Documento guardado", ["adm:docs", "pub:docs"]).catch(function () {}); });
   }
   function admMensagens() {
     var M = need("adm:msgs", function () { return sb.from("mensagens").select("*").order("criado_em", { ascending: false }).limit(500).then(ok); });
@@ -622,6 +684,8 @@
     if (a === "dn-copiar") { try { await navigator.clipboard.writeText(t.dataset.txt); toast("Copiado"); } catch (e) { prompt("Copie estes dados:", t.dataset.txt); } return; }
     if (a === "dn-ir") { var fo = document.getElementById("dnForm"); fo.scrollIntoView({ behavior: "smooth", block: "start" }); var i0 = fo.querySelector("input"); if (i0) setTimeout(function () { i0.focus({ preventScroll: true }); }, 400); return; }
     if (a === "dn-nova") { render(); window.scrollTo(0, 0); return; }
+    if (a === "doc-editar") return editarDocumento(id);
+    if (a === "doc-apagar") { if (!confirm("Apagar este documento? Os membros deixam de o poder consultar.")) return; fechar(); acao(async function () { ok(await sb.from("documentos").delete().eq("id", id)); }, "Documento apagado", ["adm:docs", "pub:docs"]).catch(function () {}); return; }
     if (a === "n-editar") return editarNoticia(id);
     if (a === "b-editar") return editarBeneficio(id);
     if (a === "d-editar") return editarDireccao(id);
@@ -666,6 +730,7 @@
       case "beneficios": pgBeneficios(); break;
       case "membros": pgMembros(q); break;
       case "verificar": pgVerificar(seg[1] ? decodeURIComponent(seg[1]) : ""); break;
+      case "documentos": if (seg[1]) pgDocumento(decodeURIComponent(seg[1])); else pgDocumentos(); break;
       case "contacto": pgContacto(); break;
       case "denunciar": if (seg[1] === "acompanhar") pgAcompanhar(q); else pgDenunciar(); break;
       case "adesao": pgAdesao(q); break;
@@ -697,5 +762,5 @@
   sb.auth.onAuthStateChange(function (ev) { if (ev === "PASSWORD_RECOVERY") location.hash = "#/nova-password"; });
 
   main.innerHTML = '<div class="wrap page-head">' + carregando() + "</div>";
-  Promise.all([carregarDefs(), carregarConta()]).then(function () { desenharTopo(); render(); }, function () { desenharTopo(); render(); });
+  Promise.all([carregarDefs(), carregarConta(), sb.from("documentos").select("*").eq("publicado", true).order("ordem").then(function (r) { if (!r.error) C["pub:docs"] = r.data; })]).then(function () { desenharTopo(); render(); }, function () { desenharTopo(); render(); });
 })();

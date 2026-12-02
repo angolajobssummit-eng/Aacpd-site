@@ -358,3 +358,16 @@ body.busy { cursor: progress; }
 @media (max-width: 860px) { .dn-grid { grid-template-columns: 1fr; } }
 @media (max-width: 480px) { .dn-cod { grid-template-columns: 1fr; } }
 [hidden] { display: none !important; }
+
+/* Documentos da associação */
+.docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+.doc { display: grid; gap: 8px; text-decoration: none; color: inherit; transition: transform .2s, box-shadow .2s; }
+.doc:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.doc h3 { margin: 0; font-size: 1.12rem; }
+.doc__v { font-size: .74rem; font-weight: 700; letter-spacing: .04em; color: var(--red); text-transform: uppercase; }
+.docpage h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); }
+.doc__corpo h2 { font-size: 1.15rem; margin: 26px 0 8px; }
+.doc__corpo p, .doc__corpo li { line-height: 1.7; }
+.doc__corpo ul, .doc__corpo ol { padding-left: 22px; margin: 6px 0 12px; }
+.doc__corpo li { margin-bottom: 4px; }
+@media print { .top, .foot, .bar, .btns, .tema-btn, .skip { display: none !important; } .docpage { padding: 0 !important; } body { background: #fff; color: #000; } }

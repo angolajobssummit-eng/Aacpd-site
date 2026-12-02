@@ -475,3 +475,28 @@ end $$;
 revoke execute on function public.criar_adesao_inscricao() from public, anon, authenticated;
 drop trigger if exists zz_criar_adesao on auth.users;
 create trigger zz_criar_adesao after insert on auth.users for each row execute function public.criar_adesao_inscricao();
+
+-- =========================================================
+-- Documentos da associação (conduta, regulamento, protecção de dados…) e consentimento dos membros
+-- Os textos editam-se na administração (separador Documentos).
+-- =========================================================
+create table if not exists public.documentos (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  titulo text not null,
+  resumo text not null default '',
+  corpo text not null default '',
+  versao text not null default '1.0',
+  obrigatorio boolean not null default true,
+  publicado boolean not null default true,
+  ordem int not null default 0,
+  actualizado_em timestamptz not null default now()
+);
+alter table public.documentos enable row level security;
+create policy documentos_ver on public.documentos for select using (publicado or is_admin());
+create policy documentos_admin on public.documentos for all using (is_admin()) with check (is_admin());
+revoke all on public.documentos from anon, authenticated;
+grant select on public.documentos to anon;
+grant select, insert, update, delete on public.documentos to authenticated;
+alter table public.membros add column if not exists consentimento_em timestamptz;
+alter table public.membros add column if not exists consentimento_docs jsonb not null default '{}'::jsonb;
